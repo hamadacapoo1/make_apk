@@ -69,7 +69,6 @@ class WorkflowRun {
   bool get isSuccess => status == 'completed' && conclusion == 'success';
   bool get isFailure => status == 'completed' && conclusion != 'success';
   bool get isRunning => status != 'completed';
-
   String get shortSha => headSha.length >= 6 ? headSha.substring(0, 6) : headSha;
 
   factory WorkflowRun.fromJson(Map<String, dynamic> json) {
