@@ -53,20 +53,36 @@ class GitHubService {
     return GitHubRepo.fromJson(jsonDecode(res.body));
   }
 
+  Future<GitHubRepo> updateRepo({
+    required String owner,
+    required String currentName,
+    String? newName,
+    bool? isPrivate,
+  }) async {
+    final Map<String, dynamic> body = {};
+    if (newName != null && newName.trim().isNotEmpty && newName.trim() != currentName) {
+      body['name'] = newName.trim();
+    }
+    if (isPrivate != null) {
+      body['private'] = isPrivate;
+    }
+    final res = await http.patch(
+      Uri.parse('$_baseUrl/repos/$owner/$currentName'),
+      headers: _headers,
+      body: jsonEncode(body),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('فشل تعديل المشروع (${res.statusCode}): تأكد من صلاحيات التوكن والاسم');
+    }
+    return GitHubRepo.fromJson(jsonDecode(res.body));
+  }
+
   Future<GitHubRepo> renameRepo({
     required String owner,
     required String oldName,
     required String newName,
   }) async {
-    final res = await http.patch(
-      Uri.parse('$_baseUrl/repos/$owner/$oldName'),
-      headers: _headers,
-      body: jsonEncode({'name': newName}),
-    );
-    if (res.statusCode != 200) {
-      throw Exception('فشل إعادة التسمية (${res.statusCode}): تأكد من أن الاسم غير مستخدم');
-    }
-    return GitHubRepo.fromJson(jsonDecode(res.body));
+    return updateRepo(owner: owner, currentName: oldName, newName: newName);
   }
 
   Future<void> deleteRepo({
@@ -295,6 +311,7 @@ class GitHubService {
     if (zipRes.statusCode != 200) {
       throw Exception('فشل تحميل ملف الـ APK (${zipRes.statusCode})');
     }
+
     final archive = ZipDecoder().decodeBytes(zipRes.bodyBytes);
     final apkEntry = archive.firstWhere(
       (f) => f.name.toLowerCase().endsWith('.apk'),
