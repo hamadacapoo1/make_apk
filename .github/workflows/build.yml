@@ -2,7 +2,9 @@ name: Build Android APK (make apk)
 
 on:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 jobs:
@@ -15,71 +17,78 @@ jobs:
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.5'
-          channel: 'stable'
+          channel: stable
 
       - name: Generate Android Platform
         run: |
           flutter create --platforms=android --org com.makeapk --project-name make_apk .
           rm -rf test
 
-      - name: Configure Android Permissions & Label
+      - name: Configure Android Permissions and Label
         run: |
-          python3 -c "
-          import os
+          cat << 'EOF' > fix_android.py
           manifest_path = 'android/app/src/main/AndroidManifest.xml'
           with open(manifest_path, 'r', encoding='utf-8') as f:
               content = f.read()
-          perms = '''
-              <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
-          '''
-          if 'INTERNET' not in content:
-              content = content.replace('<application', perms + '
-    <application', 1)
+
+          perms = (
+              '    <uses-permission android:name="android.permission.INTERNET"/>\n'
+              '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
+              '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n'
+              '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n'
+          )
+          if 'android.permission.INTERNET' not in content:
+              content = content.replace('<application', perms + '    <application', 1)
+
           content = content.replace('android:label="make_apk"', 'android:label="make apk"')
           with open(manifest_path, 'w', encoding='utf-8') as f:
               f.write(content)
-          "
+          EOF
+          python3 fix_android.py
+          rm -f fix_android.py
 
-      - name: Generate Fixed Release Keystore & Apply Signing
+      - name: Generate Fixed Release Keystore and Apply Signing
         run: |
           keytool -genkey -v -keystore android/app/makeapk-release.jks \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -alias makeapk_key \
             -storepass makeapk2026 -keypass makeapk2026 \
             -dname "CN=make apk, OU=Mobile, O=MakeAPK, L=Tanta, ST=Gharbia, C=EG"
-          python3 -c "
+
+          cat << 'EOF' > fix_signing.py
           import os
+          import re
+
           gradle_path = 'android/app/build.gradle'
           if os.path.exists(gradle_path):
               with open(gradle_path, 'r', encoding='utf-8') as f:
                   g = f.read()
-              signing_block = '''    signingConfigs {
-              release {
-                  storeFile file('makeapk-release.jks')
-                  storePassword 'makeapk2026'
-                  keyAlias 'makeapk_key'
-                  keyPassword 'makeapk2026'
-              }
-          }
-          buildTypes {
-              release {
-                  signingConfig signingConfigs.release'''
               if 'signingConfigs' not in g:
-                  g = g.replace('buildTypes {
-        release {', signing_block)
-              with open(gradle_path, 'w', encoding='utf-8') as f:
-                  f.write(g)
-          "
+                  signing_block = (
+                      "    signingConfigs {\n"
+                      "        release {\n"
+                      "            storeFile file('makeapk-release.jks')\n"
+                      "            storePassword 'makeapk2026'\n"
+                      "            keyAlias 'makeapk_key'\n"
+                      "            keyPassword 'makeapk2026'\n"
+                      "        }\n"
+                      "    }\n\n"
+                      "    buildTypes {"
+                  )
+                  g = re.sub(r'buildTypes\s*\{', signing_block, g, count=1)
+                  g = g.replace('signingConfigs.debug', 'signingConfigs.release')
+                  with open(gradle_path, 'w', encoding='utf-8') as f:
+                      f.write(g)
+          EOF
+          python3 fix_signing.py
+          rm -f fix_signing.py
 
       - name: Get Dependencies
         run: flutter pub get
