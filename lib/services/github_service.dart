@@ -53,6 +53,40 @@ class GitHubService {
     return GitHubRepo.fromJson(jsonDecode(res.body));
   }
 
+  Future<GitHubRepo> renameRepo({
+    required String owner,
+    required String oldName,
+    required String newName,
+  }) async {
+    final res = await http.patch(
+      Uri.parse('$_baseUrl/repos/$owner/$oldName'),
+      headers: _headers,
+      body: jsonEncode({'name': newName}),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('فشل إعادة التسمية (${res.statusCode}): تأكد من أن الاسم غير مستخدم');
+    }
+    return GitHubRepo.fromJson(jsonDecode(res.body));
+  }
+
+  Future<void> deleteRepo({
+    required String owner,
+    required String repo,
+  }) async {
+    final res = await http.delete(
+      Uri.parse('$_baseUrl/repos/$owner/$repo'),
+      headers: _headers,
+    );
+    if (res.statusCode != 204 && res.statusCode != 200) {
+      if (res.statusCode == 403 || res.statusCode == 404) {
+        throw Exception(
+          'تعذر الحذف (${res.statusCode}): تأكد أن التوكن يملك صلاحية delete_repo',
+        );
+      }
+      throw Exception('فشل حذف المستودع (${res.statusCode})');
+    }
+  }
+
   Future<void> uploadOrUpdateFile({
     required String owner,
     required String repo,
@@ -100,7 +134,7 @@ class GitHubService {
 
     String rootPrefix = '';
     if (files.isNotEmpty && files.first.name.contains('/')) {
-      final firstFolder = files.first.name.split('/').first + '/';
+      final firstFolder = '${files.first.name.split('/').first}/';
       if (files.every((f) => f.name.startsWith(firstFolder))) {
         rootPrefix = firstFolder;
       }
@@ -226,6 +260,7 @@ class GitHubService {
     required String owner,
     required String repo,
     required int runId,
+    bool saveToDownloads = false,
   }) async {
     final artRes = await http.get(
       Uri.parse('$_baseUrl/repos/$owner/$repo/actions/runs/$runId/artifacts'),
@@ -248,10 +283,30 @@ class GitHubService {
       (f) => f.name.toLowerCase().endsWith('.apk'),
       orElse: () => throw Exception('الأرشيف لا يحتوي على ملف APK'),
     );
-    final dir = await getTemporaryDirectory();
-    final apkFile = File('${dir.path}/${repo}_$runId.apk');
-    await apkFile.writeAsBytes(apkEntry.content as List<int>);
-    return apkFile;
+
+    Directory targetDir;
+    if (saveToDownloads) {
+      final dl = Directory('/storage/emulated/0/Download');
+      if (await dl.exists()) {
+        targetDir = dl;
+      } else {
+        targetDir = (await getExternalStorageDirectory()) ?? await getTemporaryDirectory();
+      }
+    } else {
+      targetDir = await getTemporaryDirectory();
+    }
+
+    final fileName = '${repo}_$runId.apk';
+    final apkFile = File('${targetDir.path}/$fileName');
+    try {
+      await apkFile.writeAsBytes(apkEntry.content as List<int>);
+      return apkFile;
+    } catch (_) {
+      final fallbackDir = (await getExternalStorageDirectory()) ?? await getTemporaryDirectory();
+      final fallbackFile = File('${fallbackDir.path}/$fileName');
+      await fallbackFile.writeAsBytes(apkEntry.content as List<int>);
+      return fallbackFile;
+    }
   }
 
   Future<File> downloadLatestSuccessfulApk({
