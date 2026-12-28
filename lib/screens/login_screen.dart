@@ -19,7 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
 
   static const String _githubTokenUrl =
-      'https://github.com/settings/tokens/new?description=make_apk&scopes=repo,workflow';
+      'https://github.com/settings/tokens/new?description=make_apk&scopes=repo,workflow,delete_repo';
 
   Future<void> _openGitHubInBrowser() async {
     setState(() {

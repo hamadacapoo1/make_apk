@@ -4,7 +4,7 @@ import '../models/github_models.dart';
 import '../services/github_service.dart';
 
 class AppProvider extends ChangeNotifier {
-  static const String appVersion = '1.0.5';
+  static const String appVersion = '1.0.6';
 
   String? _token;
   GitHubUser? _user;

@@ -18,8 +18,8 @@ class RepoDetailScreen extends StatefulWidget {
 }
 
 class _RepoDetailScreenState extends State<RepoDetailScreen> {
+  late GitHubRepo _repo;
   int _tabIndex = 0;
-
   List<WorkflowRun> _runs = [];
   WorkflowRun? _selectedRun;
   bool _loadingRuns = true;
@@ -33,6 +33,7 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _repo = widget.repo;
     _loadRuns();
     _loadFiles();
   }
@@ -43,7 +44,7 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
       final p = context.read<AppProvider>();
       final runs = await p.service!.getWorkflowRuns(
         owner: p.user!.login,
-        repo: widget.repo.name,
+        repo: _repo.name,
       );
       setState(() {
         _runs = runs;
@@ -63,7 +64,7 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
       final p = context.read<AppProvider>();
       final items = await p.service!.getRepoContents(
         owner: p.user!.login,
-        repo: widget.repo.name,
+        repo: _repo.name,
         path: _currentPath,
       );
       setState(() => _items = items);
@@ -81,6 +82,105 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
     );
   }
 
+  Future<void> _renameCurrentRepo() async {
+    final p = context.read<AppProvider>();
+    final isAr = p.isArabic;
+    final ctrl = TextEditingController(text: _repo.name);
+
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(isAr ? 'إعادة تسمية المشروع' : 'Rename Repository'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: isAr ? 'الاسم الجديد بالإنجليزية' : 'New repository name',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+            child: Text(isAr ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+
+    if (newName == null || newName.isEmpty || newName == _repo.name) return;
+
+    try {
+      final oldName = _repo.name;
+      final updated = await p.service!.renameRepo(
+        owner: p.user!.login,
+        oldName: oldName,
+        newName: newName,
+      );
+      await p.renameUploadedRepo(oldName, newName);
+      if (mounted) {
+        setState(() => _repo = updated);
+        _snack(isAr ? 'تمت إعادة التسمية إلى $newName ✅' : 'Renamed to $newName ✅');
+      }
+    } catch (e) {
+      if (mounted) {
+        _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
+    }
+  }
+
+  Future<void> _deleteCurrentRepo() async {
+    final p = context.read<AppProvider>();
+    final isAr = p.isArabic;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(isAr ? 'حذف المشروع نهائياً؟' : 'Delete Repository?'),
+        content: Text(
+          isAr
+              ? 'هل أنت متأكد من حذف مستودع "${_repo.name}" من حسابك على GitHub؟ لا يمكن التراجع عن هذه الخطوة.'
+              : 'Are you sure you want to permanently delete "${_repo.name}" from GitHub? This cannot be undone.',
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(isAr ? 'حذف نهائي' : 'Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await p.service!.deleteRepo(
+        owner: p.user!.login,
+        repo: _repo.name,
+      );
+      await p.removeUploadedRepo(_repo.name);
+      if (mounted) {
+        _snack(isAr ? 'تم حذف ${_repo.name} بنجاح' : 'Deleted ${_repo.name}');
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
+    }
+  }
+
   Future<void> _downloadAndInstall() async {
     if (_selectedRun == null) return;
     setState(() => _actionBusy = true);
@@ -88,12 +188,35 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
       final p = context.read<AppProvider>();
       final apk = await p.service!.downloadApkFromRun(
         owner: p.user!.login,
-        repo: widget.repo.name,
+        repo: _repo.name,
         runId: _selectedRun!.id,
       );
       await OpenFilex.open(apk.path);
     } catch (e) {
       _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  Future<void> _downloadOnlyRun(WorkflowRun run) async {
+    final p = context.read<AppProvider>();
+    final isAr = p.isArabic;
+    setState(() => _actionBusy = true);
+    try {
+      final apk = await p.service!.downloadApkFromRun(
+        owner: p.user!.login,
+        repo: _repo.name,
+        runId: run.id,
+        saveToDownloads: true,
+      );
+      if (mounted) {
+        _snack(isAr ? 'تم الحفظ في: ${apk.path}' : 'Saved to: ${apk.path}');
+      }
+    } catch (e) {
+      if (mounted) {
+        _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }
@@ -170,11 +293,11 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
       final fullPath = _currentPath.isEmpty ? target : '$_currentPath/$target';
       await p.service!.uploadOrUpdateFile(
         owner: p.user!.login,
-        repo: widget.repo.name,
+        repo: _repo.name,
         path: fullPath,
         bytes: utf8.encode(''),
         message: 'Create $name via make apk',
-        branch: widget.repo.defaultBranch,
+        branch: _repo.defaultBranch,
       );
       _loadFiles();
     } catch (e) {
@@ -192,11 +315,11 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
       final p = context.read<AppProvider>();
       await p.service!.uploadOrUpdateFile(
         owner: p.user!.login,
-        repo: widget.repo.name,
+        repo: _repo.name,
         path: fullPath,
         bytes: await file.readAsBytes(),
         message: 'Upload $name via make apk',
-        branch: widget.repo.defaultBranch,
+        branch: _repo.defaultBranch,
       );
       _loadFiles();
       _snack('تم رفع $name');
@@ -212,9 +335,9 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
       final p = context.read<AppProvider>();
       await p.service!.uploadZipToRepo(
         owner: p.user!.login,
-        repo: widget.repo.name,
+        repo: _repo.name,
         zipFile: File(res.files.single.path!),
-        branch: widget.repo.defaultBranch,
+        branch: _repo.defaultBranch,
         targetPrefix: _currentPath,
       );
       _loadFiles();
@@ -228,36 +351,84 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
   Widget build(BuildContext context) {
     final isAr = context.watch<AppProvider>().isArabic;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.repo.name)),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _TabPill(
-                    label: isAr ? 'البناء' : 'Build',
-                    selected: _tabIndex == 0,
-                    onTap: () => setState(() => _tabIndex = 0),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          Navigator.pop(context, _repo.name != widget.repo.name);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_repo.name),
+          actions: [
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              color: AppColors.surface,
+              onSelected: (action) {
+                if (action == 'rename') {
+                  _renameCurrentRepo();
+                } else if (action == 'delete') {
+                  _deleteCurrentRepo();
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'rename',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_outlined, size: 18, color: AppColors.primaryLight),
+                      const SizedBox(width: 8),
+                      Text(isAr ? 'إعادة تسمية' : 'Rename'),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _TabPill(
-                    label: isAr ? 'الملفات' : 'Files',
-                    selected: _tabIndex == 1,
-                    onTap: () => setState(() => _tabIndex = 1),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                      const SizedBox(width: 8),
+                      Text(
+                        isAr ? 'حذف المشروع' : 'Delete Project',
+                        style: const TextStyle(color: AppColors.danger),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-          Expanded(
-            child: _tabIndex == 0 ? _buildTabView(isAr) : _filesTabView(isAr),
-          ),
-        ],
+          ],
+        ),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _TabPill(
+                      label: isAr ? 'البناء' : 'Build',
+                      selected: _tabIndex == 0,
+                      onTap: () => setState(() => _tabIndex = 0),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _TabPill(
+                      label: isAr ? 'الملفات' : 'Files',
+                      selected: _tabIndex == 1,
+                      onTap: () => setState(() => _tabIndex = 1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _tabIndex == 0 ? _buildTabView(isAr) : _filesTabView(isAr),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -326,6 +497,17 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
                       onPressed: (_selectedRun?.isSuccess == true && !_actionBusy) ? _downloadAndInstall : null,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.file_download_outlined, color: AppColors.primaryLight),
+                      label: Text(isAr ? 'تنزيل APK فقط (بدون تثبيت)' : 'Download APK Only'),
+                      onPressed: (_selectedRun?.isSuccess == true && !_actionBusy)
+                          ? () => _downloadOnlyRun(_selectedRun!)
+                          : null,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -349,8 +531,8 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
                             try {
                               await p.service!.triggerWorkflow(
                                 owner: p.user!.login,
-                                repo: widget.repo.name,
-                                branch: widget.repo.defaultBranch,
+                                repo: _repo.name,
+                                branch: _repo.defaultBranch,
                               );
                               _snack(isAr ? 'تم بدء البناء' : 'Build started');
                               _loadRuns();
@@ -371,7 +553,7 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
                                   try {
                                     await p.service!.rerunWorkflow(
                                       owner: p.user!.login,
-                                      repo: widget.repo.name,
+                                      repo: _repo.name,
                                       runId: _selectedRun!.id,
                                     );
                                     _snack(isAr ? 'تمت إعادة التشغيل' : 'Re-run triggered');
@@ -398,7 +580,7 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
                             try {
                               await p.service!.deleteWorkflowRun(
                                 owner: p.user!.login,
-                                repo: widget.repo.name,
+                                repo: _repo.name,
                                 runId: _selectedRun!.id,
                               );
                               _snack(isAr ? 'تم الحذف' : 'Deleted');
@@ -413,7 +595,7 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
                     icon: const Icon(Icons.open_in_new),
                     label: Text(isAr ? 'فتح في GitHub' : 'Open in GitHub'),
                     onPressed: () => launchUrl(
-                      Uri.parse(widget.repo.htmlUrl),
+                      Uri.parse(_repo.htmlUrl),
                       mode: LaunchMode.externalApplication,
                     ),
                   ),
@@ -450,9 +632,19 @@ class _RepoDetailScreenState extends State<RepoDetailScreen> {
                           ),
                           title: Text('${run.isSuccess ? (isAr ? "نجح" : "Success") : (isAr ? "فشل" : "Failed")} • ${run.shortSha}'),
                           subtitle: Text(timeAgoArabic(run.createdAt, isAr), style: const TextStyle(fontSize: 11)),
-                          trailing: isSelected
-                              ? const Icon(Icons.check_circle, color: AppColors.primary, size: 18)
-                              : null,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (run.isSuccess)
+                                IconButton(
+                                  icon: const Icon(Icons.download_outlined, color: AppColors.primaryLight, size: 20),
+                                  tooltip: isAr ? 'تنزيل فقط' : 'Download only',
+                                  onPressed: _actionBusy ? null : () => _downloadOnlyRun(run),
+                                ),
+                              if (isSelected)
+                                const Icon(Icons.check_circle, color: AppColors.primary, size: 18),
+                            ],
+                          ),
                           onTap: () => setState(() => _selectedRun = run),
                         ),
                       );

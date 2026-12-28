@@ -96,26 +96,43 @@ class GitHubService {
     String branch = 'main',
   }) async {
     final cleanPath = path.startsWith('/') ? path.substring(1) : path;
-    final url = Uri.parse('$_baseUrl/repos/$owner/$repo/contents/$cleanPath');
-
-    String? sha;
-    final checkRes = await http.get(url, headers: _headers);
-    if (checkRes.statusCode == 200) {
-      final decoded = jsonDecode(checkRes.body);
-      if (decoded is Map && decoded.containsKey('sha')) {
-        sha = decoded['sha'];
-      }
-    }
-
-    final body = <String, dynamic>{
-      'message': message,
-      'content': base64Encode(bytes),
-      'branch': branch,
+    final putUrl = Uri.parse('$_baseUrl/repos/$owner/$repo/contents/$cleanPath');
+    final getUrl = Uri.parse(
+      '$_baseUrl/repos/$owner/$repo/contents/$cleanPath?ref=$branch',
+    );
+    final noCacheHeaders = {
+      ..._headers,
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
     };
-    if (sha != null) body['sha'] = sha;
 
-    final res = await http.put(url, headers: _headers, body: jsonEncode(body));
-    if (res.statusCode != 200 && res.statusCode != 201) {
+    for (int attempt = 0; attempt < 3; attempt++) {
+      String? sha;
+      final checkRes = await http.get(getUrl, headers: noCacheHeaders);
+      if (checkRes.statusCode == 200) {
+        final decoded = jsonDecode(checkRes.body);
+        if (decoded is Map && decoded.containsKey('sha')) {
+          sha = decoded['sha']?.toString();
+        }
+      }
+
+      final body = <String, dynamic>{
+        'message': message,
+        'content': base64Encode(bytes),
+        'branch': branch,
+      };
+      if (sha != null && sha.isNotEmpty) {
+        body['sha'] = sha;
+      }
+
+      final res = await http.put(putUrl, headers: _headers, body: jsonEncode(body));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return;
+      }
+      if (res.statusCode == 409 && attempt < 2) {
+        await Future.delayed(Duration(milliseconds: 500 * (attempt + 1)));
+        continue;
+      }
       throw Exception('فشل رفع الملف $cleanPath (${res.statusCode})');
     }
   }

@@ -19,7 +19,6 @@ class _AppDrawerState extends State<AppDrawer> {
   Future<void> _updateAndInstallApp() async {
     final provider = context.read<AppProvider>();
     final isAr = provider.isArabic;
-
     if (!provider.isLoggedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -29,7 +28,6 @@ class _AppDrawerState extends State<AppDrawer> {
       );
       return;
     }
-
     setState(() => _updating = true);
     try {
       final apk = await provider.service!.downloadLatestSuccessfulApk(
@@ -63,7 +61,6 @@ class _AppDrawerState extends State<AppDrawer> {
     final provider = context.read<AppProvider>();
     final isAr = provider.isArabic;
     final ctrl = TextEditingController(text: provider.selfUpdateRepo);
-
     final newName = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
@@ -87,7 +84,6 @@ class _AppDrawerState extends State<AppDrawer> {
         ],
       ),
     );
-
     if (newName != null && newName.isNotEmpty) {
       await provider.setSelfUpdateRepo(newName);
     }
@@ -169,24 +165,19 @@ class _AppDrawerState extends State<AppDrawer> {
                   children: [
                     ListTile(
                       title: const Text('العربية'),
-                      trailing: isAr
-                          ? const Icon(Icons.check_circle, color: AppColors.primary)
-                          : null,
+                      trailing: isAr ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
                       onTap: () => provider.setLanguage(true),
                     ),
                     const Divider(height: 1, color: AppColors.border),
                     ListTile(
                       title: const Text('English'),
-                      trailing: !isAr
-                          ? const Icon(Icons.check_circle, color: AppColors.primary)
-                          : null,
+                      trailing: !isAr ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
                       onTap: () => provider.setLanguage(false),
                     ),
                   ],
                 ),
               ),
               const Spacer(),
-              // Self Update & Install Card
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -215,9 +206,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      isAr
-                          ? 'مستودع التحديث: ${provider.selfUpdateRepo}'
-                          : 'Update repo: ${provider.selfUpdateRepo}',
+                      isAr ? 'مستودع التحديث: ${provider.selfUpdateRepo}' : 'Update repo: ${provider.selfUpdateRepo}',
                       style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 10),

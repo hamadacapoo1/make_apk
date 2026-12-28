@@ -25,6 +25,15 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     _loadRepos();
   }
 
+  void _snack(String msg, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: error ? AppColors.danger : AppColors.success,
+        content: Text(msg),
+      ),
+    );
+  }
+
   Future<void> _loadRepos() async {
     setState(() {
       _loading = true;
@@ -36,7 +45,105 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _renameRepoDialog(GitHubRepo repo) async {
+    final p = context.read<AppProvider>();
+    final isAr = p.isArabic;
+    final ctrl = TextEditingController(text: repo.name);
+
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(isAr ? 'إعادة تسمية المشروع' : 'Rename Repository'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: isAr ? 'الاسم الجديد بالإنجليزية' : 'New repository name',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+            child: Text(isAr ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+
+    if (newName == null || newName.isEmpty || newName == repo.name) return;
+
+    try {
+      await p.service!.renameRepo(
+        owner: p.user!.login,
+        oldName: repo.name,
+        newName: newName,
+      );
+      await p.renameUploadedRepo(repo.name, newName);
+      if (mounted) {
+        _snack(isAr ? 'تمت إعادة التسمية إلى $newName ✅' : 'Renamed to $newName ✅');
+        _loadRepos();
+      }
+    } catch (e) {
+      if (mounted) {
+        _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
+    }
+  }
+
+  Future<void> _deleteRepoDialog(GitHubRepo repo) async {
+    final p = context.read<AppProvider>();
+    final isAr = p.isArabic;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(isAr ? 'حذف المشروع نهائياً؟' : 'Delete Repository?'),
+        content: Text(
+          isAr
+              ? 'هل أنت متأكد من حذف مستودع "${repo.name}" من حسابك على GitHub؟ لا يمكن التراجع عن هذه الخطوة.'
+              : 'Are you sure you want to permanently delete "${repo.name}" from GitHub? This cannot be undone.',
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(isAr ? 'حذف نهائي' : 'Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await p.service!.deleteRepo(
+        owner: p.user!.login,
+        repo: repo.name,
+      );
+      await p.removeUploadedRepo(repo.name);
+      if (mounted) {
+        _snack(isAr ? 'تم حذف ${repo.name} بنجاح' : 'Deleted ${repo.name}');
+        _loadRepos();
+      }
+    } catch (e) {
+      if (mounted) {
+        _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
     }
   }
 
@@ -45,7 +152,6 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     final provider = context.watch<AppProvider>();
     final isAr = provider.isArabic;
     final query = _searchController.text.trim().toLowerCase();
-
     final filtered = _repos.where((r) {
       final matchesSearch = r.name.toLowerCase().contains(query);
       final matchesFilter = !_onlyUploadedByApp || provider.uploadedRepos.contains(r.name);
@@ -149,11 +255,51 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                             '${isAr ? 'الفرع' : 'Branch'}: ${repo.defaultBranch} • ${timeAgoArabic(repo.updatedAt, isAr)}',
                             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                           ),
-                          trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => RepoDetailScreen(repo: repo)),
+                          trailing: PopupMenuButton<String>(
+                            icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
+                            color: AppColors.surface,
+                            onSelected: (action) {
+                              if (action == 'rename') {
+                                _renameRepoDialog(repo);
+                              } else if (action == 'delete') {
+                                _deleteRepoDialog(repo);
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'rename',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.edit_outlined, size: 18, color: AppColors.primaryLight),
+                                    const SizedBox(width: 8),
+                                    Text(isAr ? 'إعادة تسمية' : 'Rename'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      isAr ? 'حذف المشروع' : 'Delete Project',
+                                      style: const TextStyle(color: AppColors.danger),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
+                          onTap: () async {
+                            final changed = await Navigator.push<bool>(
+                              context,
+                              MaterialPageRoute(builder: (_) => RepoDetailScreen(repo: repo)),
+                            );
+                            if (changed == true) {
+                              _loadRepos();
+                            }
+                          },
                         ),
                       );
                     },

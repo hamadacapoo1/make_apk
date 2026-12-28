@@ -38,7 +38,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final provider = context.read<AppProvider>();
     final isAr = provider.isArabic;
     final repoName = _repoNameController.text.trim();
-
     if (_selectedZip == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(isAr ? 'اختر ملف ZIP أولاً' : 'Please pick a ZIP file first')),
@@ -61,7 +60,6 @@ class _HomeScreenState extends State<HomeScreen> {
       final svc = provider.service!;
       final owner = provider.user!.login;
       String branch = 'main';
-
       try {
         final created = await svc.createRepo(repoName, _isPrivate);
         branch = created.defaultBranch;
@@ -78,8 +76,8 @@ class _HomeScreenState extends State<HomeScreen> {
           });
         },
       );
-
       await provider.markRepoUploaded(repoName);
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
