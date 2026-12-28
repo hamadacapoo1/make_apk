@@ -4,7 +4,7 @@ import '../models/github_models.dart';
 import '../services/github_service.dart';
 
 class AppProvider extends ChangeNotifier {
-  static const String appVersion = '1.0.3';
+  static const String appVersion = '1.0.5';
 
   String? _token;
   GitHubUser? _user;
@@ -73,6 +73,27 @@ class AppProvider extends ChangeNotifier {
   Future<void> markRepoUploaded(String repoName) async {
     if (!_uploadedRepos.contains(repoName)) {
       _uploadedRepos.add(repoName);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('uploadedRepos', _uploadedRepos);
+      notifyListeners();
+    }
+  }
+
+  Future<void> renameUploadedRepo(String oldName, String newName) async {
+    final idx = _uploadedRepos.indexOf(oldName);
+    if (idx != -1) {
+      _uploadedRepos[idx] = newName;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('uploadedRepos', _uploadedRepos);
+    }
+    if (_selfUpdateRepo == oldName) {
+      await setSelfUpdateRepo(newName);
+    }
+    notifyListeners();
+  }
+
+  Future<void> removeUploadedRepo(String repoName) async {
+    if (_uploadedRepos.remove(repoName)) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList('uploadedRepos', _uploadedRepos);
       notifyListeners();
