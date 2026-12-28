@@ -1,7 +1,7 @@
 name: make_apk
 description: "make apk - GitHub Actions APK Builder & Project Manager"
 publish_to: 'none'
-version: 1.0.6+7
+version: 1.0.9+10
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -25,3 +25,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/app_icon.png
