@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../providers/app_provider.dart';
 import '../theme.dart';
 import '../widgets/app_drawer.dart';
@@ -16,6 +17,48 @@ class _LoginScreenState extends State<LoginScreen> {
   final _tokenController = TextEditingController();
   bool _showTokenField = false;
   String? _error;
+
+  static const String _githubTokenUrl =
+      'https://github.com/settings/tokens/new?description=make_apk&scopes=repo,workflow';
+
+  Future<void> _openGitHubInBrowser() async {
+    setState(() {
+      _showTokenField = true;
+      _error = null;
+    });
+    final uri = Uri.parse(_githubTokenUrl);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.warning,
+            content: Text(
+              context.read<AppProvider>().isArabic
+                  ? 'تعذر فتح المتصفح تلقائياً، افتح الرابط يدوياً من GitHub.'
+                  : 'Could not open browser automatically.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.danger,
+            content: Text(
+              context.read<AppProvider>().isArabic
+                  ? 'حدث خطأ أثناء فتح المتصفح.'
+                  : 'Error opening browser.',
+            ),
+          ),
+        );
+      }
+    }
+  }
 
   Future<void> _submitToken() async {
     final token = _tokenController.text.trim();
@@ -83,7 +126,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.login),
                       label: Text(isAr ? 'تسجيل الدخول بجيت هاب' : 'Sign in with GitHub'),
-                      onPressed: () => setState(() => _showTokenField = true),
+                      onPressed: _openGitHubInBrowser,
                     ),
                   ),
                   const SizedBox(height: 12),
