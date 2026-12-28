@@ -6,7 +6,6 @@ class AppColors {
   static const Color surfaceAlt = Color(0xFF1C2131);
   static const Color border = Color(0xFF282E42);
 
-  // Red theme accents instead of blue
   static const Color primary = Color(0xFFE53935);
   static const Color primaryLight = Color(0xFFFF5252);
   static const Color primaryDark = Color(0xFFB71C1C);
