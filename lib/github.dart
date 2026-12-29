@@ -304,6 +304,26 @@ class GithubApi {
         body: {'sha': commit['sha']});
   }
 
+  Future<void> editRepo(Repo repo, Map<String, dynamic> changes) async {
+    await _json('PATCH', '/repos/${repo.owner}/${repo.name}', body: changes);
+  }
+
+  Future<void> deleteRepo(Repo repo) async {
+    await _json('DELETE', '/repos/${repo.owner}/${repo.name}');
+  }
+
+  Future<bool> hasSigningFiles(Repo repo) async {
+    try {
+      final t = await _json('GET',
+          '/repos/${repo.owner}/${repo.name}/git/trees/${repo.defaultBranch}?recursive=1');
+      final re = RegExp(r'\.(jks|keystore)$|(^|/)key\.properties$');
+      return (t['tree'] as List).any((e) => re.hasMatch(e['path'] as String));
+    } on GhException catch (e) {
+      if (e.status == 409 || e.status == 404) return false; // مشروع فاضي
+      rethrow;
+    }
+  }
+
   Future<void> deleteFile(Repo repo, String path, String sha,
       {required String message}) async {
     await _json('DELETE',

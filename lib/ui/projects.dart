@@ -10,6 +10,7 @@ import '../native.dart';
 import '../util.dart';
 import 'about.dart';
 import 'project.dart';
+import 'repo_menu.dart';
 
 /// ملف بناء جاهز بيتضاف للمشروع الجديد عشان زرار "ابدأ بناء" يشتغل على طول.
 const String kStarterWorkflow = '''name: Android Build
@@ -540,7 +541,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Icon(Icons.chevron_left, color: scheme.outline),
+                    RepoMenu(repo: r, onChanged: _load),
                   ],
                 ),
               ),
