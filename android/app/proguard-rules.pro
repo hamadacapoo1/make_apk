@@ -1,0 +1,4 @@
+-keep class com.hamadacapoo.buildapp.** { *; }
+-keep class io.flutter.** { *; }
+-keep class io.flutter.plugins.** { *; }
+-dontwarn io.flutter.embedding.**

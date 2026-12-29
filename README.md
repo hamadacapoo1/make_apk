@@ -1,6 +1,17 @@
-# make apk (v1.0.9)
+# build_app
 
-تطبيق أندرويد مبني بـ **Flutter (Material 3)** بثيم داكن باللون **الأحمر** لإدارة مشاريع GitHub، رفع ملفات ZIP وفك ضغطها تلقائياً داخل المستودع، متابعة وتشغيل **GitHub Actions**، وتنزيل وتثبيت ملفات الـ APK مباشرة.
+A new Flutter project.
 
-## الجديد في v1.0.9
-- تغيير أيقونة التطبيق إلى خلفية حمراء عليها شعار الأندرويد الأبيض وبداخله ترس البناء (`assets/app_icon.png` + جميع مقاسات `mipmap-*`).
+## Getting Started
+
+This project is a starting point for a Flutter application.
+
+A few resources to get you started if this is your first Flutter project:
+
+- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
+- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
+- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+
+For help getting started with Flutter development, view the
+[online documentation](https://docs.flutter.dev/), which offers tutorials,
+samples, guidance on mobile development, and a full API reference.

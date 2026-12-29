@@ -1,39 +1,208 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'providers/app_provider.dart';
-import 'screens/home_screen.dart';
-import 'screens/login_screen.dart';
-import 'theme.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
-void main() async {
+import 'app_state.dart';
+import 'github.dart';
+import 'ui/about.dart';
+import 'ui/project.dart';
+import 'ui/projects.dart';
+import 'ui/run.dart';
+import 'ui/signin.dart';
+
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final provider = AppProvider();
-  await provider.init();
-  runApp(
-    ChangeNotifierProvider.value(
-      value: provider,
-      child: const MakeApkApp(),
+  app.init();
+  runApp(const BuildApp());
+}
+
+ThemeData _theme(Color seed, Brightness brightness) {
+  final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Tajawal');
+  return base.copyWith(
+    scaffoldBackgroundColor: brightness == Brightness.light
+        ? const Color(0xFFF6F7FB)
+        : scheme.surface,
+    appBarTheme: AppBarTheme(
+      centerTitle: true,
+      elevation: 0,
+      scrolledUnderElevation: 0.5,
+      backgroundColor: brightness == Brightness.light ? Colors.white : scheme.surface,
+      foregroundColor: scheme.onSurface,
+      titleTextStyle: base.textTheme.titleLarge?.copyWith(
+        fontFamily: 'Tajawal',
+        fontWeight: FontWeight.w800,
+        fontSize: 20,
+        color: scheme.onSurface,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      color: brightness == Brightness.light ? Colors.white : scheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      margin: EdgeInsets.zero,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: brightness == Brightness.light ? Colors.white : scheme.surfaceContainerHigh,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.outlineVariant),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.outlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.primary, width: 1.6),
+      ),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    ),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
+      ),
+    ),
+    listTileTheme: const ListTileThemeData(
+      titleTextStyle: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w600, fontSize: 15),
+    ),
+    dividerTheme: DividerThemeData(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+    tabBarTheme: TabBarThemeData(
+      labelStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w800, fontSize: 14),
+      unselectedLabelStyle:
+          const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w600, fontSize: 14),
+      labelColor: scheme.primary,
+      unselectedLabelColor: scheme.onSurfaceVariant,
+      indicatorColor: scheme.primary,
+      dividerColor: scheme.outlineVariant.withValues(alpha: 0.6),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: brightness == Brightness.light ? Colors.white : scheme.surfaceContainer,
+      indicatorColor: scheme.primaryContainer,
+      labelTextStyle: WidgetStatePropertyAll(
+        TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, fontSize: 12),
+      ),
     ),
   );
 }
 
-class MakeApkApp extends StatelessWidget {
-  const MakeApkApp({super.key});
+class BuildApp extends StatelessWidget {
+  const BuildApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    const seed = Color(0xFF2F5BEA);
     return MaterialApp(
-      title: 'make apk',
+      title: 'Build App',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      builder: (context, child) {
-        return Directionality(
-          textDirection: provider.isArabic ? TextDirection.rtl : TextDirection.ltr,
-          child: child!,
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: _theme(seed, Brightness.light),
+      darkTheme: _theme(seed, Brightness.dark),
+      themeMode: ThemeMode.system,
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: const _Gate(),
+    );
+  }
+}
+
+class _Gate extends StatefulWidget {
+  const _Gate();
+
+  @override
+  State<_Gate> createState() => _GateState();
+}
+
+class _GateState extends State<_Gate> {
+  bool _routed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    app.addListener(_maybeRoute);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeRoute());
+  }
+
+  @override
+  void dispose() {
+    app.removeListener(_maybeRoute);
+    super.dispose();
+  }
+
+  /// Demo/preview builds only: ?screen=project|run|about opens that screen.
+  void _maybeRoute() {
+    if (_routed || !AppState.demoMode) return;
+    final screen = Uri.base.queryParameters['screen'];
+    if (screen == null || screen.isEmpty) return;
+    if (!app.signedIn || !mounted) return;
+    _routed = true;
+    final api = app.api!;
+    Widget? target;
+    switch (screen) {
+      case 'about':
+        target = const AboutScreen();
+        break;
+      case 'project':
+      case 'files':
+      case 'builds':
+      case 'run':
+        final repo = Repo(
+          owner: 'hamadacapoo1',
+          name: 'al-hasba-calculator',
+          fullName: 'hamadacapoo1/al-hasba-calculator',
+          private: true,
+          defaultBranch: 'main',
+          updatedAt: '2026-12-22T18:10:00Z',
+          description: 'آلة حاسبة عربية',
+          language: 'Dart',
         );
+        target = screen == 'run'
+            ? RunScreen(repo: repo, runId: 901)
+            : ProjectScreen(repo: repo);
+        break;
+    }
+    if (target == null) return;
+    api.hashCode; // keep analyzer quiet about unused local
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => target!));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: app,
+      builder: (context, _) {
+        if (app.booting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        return app.signedIn ? const ProjectsScreen() : const SignInScreen();
       },
-      home: provider.isLoggedIn ? const HomeScreen() : const LoginScreen(),
     );
   }
 }
