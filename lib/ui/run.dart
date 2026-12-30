@@ -13,6 +13,26 @@ import '../github.dart';
 import '../native.dart';
 import '../util.dart';
 
+/// يستنى التشغيلة الجديدة تظهر ويفتحها.
+Future<void> openNewRun(BuildContext context, Repo repo, bool Function(GhRun) match) async {
+  if (AppState.demoMode) return;
+  showInfo(context, 'بفتح التشغيلة...');
+  for (var i = 0; i < 20; i++) {
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!context.mounted) return;
+    try {
+      final found = (await app.api!.runs(repo)).where(match).toList()
+        ..sort((a, b) => b.id.compareTo(a.id));
+      if (found.isNotEmpty && context.mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => RunScreen(repo: repo, runId: found.first.id)));
+        return;
+      }
+    } catch (_) {}
+  }
+  if (context.mounted) showInfo(context, 'التشغيلة لسه ما ظهرتش، بص في تبويب البناء.');
+}
+
 class RunScreen extends StatefulWidget {
   const RunScreen({super.key, required this.repo, required this.runId});
   final Repo repo;
@@ -29,16 +49,99 @@ class _RunScreenState extends State<RunScreen> {
   String? _error;
   Timer? _timer;
   bool _watching = false;
+  Timer? _ticker;
+  double _percent = 0;
+  int _expected = 360; // ثواني، بتتظبط من آخر بناء ناجح
+  String? _apkPath;
+  bool _busy = false;
+  double _downloaded = 0;
 
   @override
   void initState() {
     super.initState();
     _load(initial: true);
+    _estimate();
+    _findDownloaded();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  Future<void> _estimate() async {
+    try {
+      for (final r in await app.api!.runs(widget.repo)) {
+        if (r.id == widget.runId || r.conclusion != 'success') continue;
+        final a = DateTime.tryParse(r.raw['run_started_at'] as String? ?? '');
+        final b = DateTime.tryParse(r.raw['updated_at'] as String? ?? '');
+        if (a != null && b != null && b.difference(a).inSeconds > 30) {
+          _expected = b.difference(a).inSeconds;
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
+  // جيت هاب مش بيدي نسبة حقيقية، فدي تقدير بالوقت وبتقف عند 95% لحد ما يخلص.
+  void _tick() {
+    final run = _run;
+    if (!mounted || run == null || run.done) return;
+    final start = DateTime.tryParse(run.createdAt);
+    if (start == null) return;
+    final p = (DateTime.now().difference(start).inSeconds / _expected).clamp(0.0, 0.95);
+    if (p > _percent) setState(() => _percent = p);
+  }
+
+  Future<String> _cachePath() async =>
+      '${(await getTemporaryDirectory()).path}/run_${widget.runId}.apk';
+
+  Future<void> _findDownloaded() async {
+    if (AppState.demoMode || !Native.supported) return;
+    final path = await _cachePath();
+    if (await File(path).exists() && mounted) setState(() => _apkPath = path);
+  }
+
+  Future<void> _download({required bool install}) async {
+    if (_busy) return;
+    if (AppState.demoMode || !Native.supported) {
+      showInfo(context, 'التحميل متاح في نسخة أندرويد.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _downloaded = 0;
+    });
+    try {
+      final list = (await app.api!.artifacts(widget.repo, widget.runId))
+          .where((a) => !a.expired);
+      List<ArchiveFile> apks = [];
+      for (final a in list) {
+        apks = _extractApks(await app.api!.downloadArtifactWithProgress(widget.repo, a, (p) {
+          // نحدّث الشاشة بس لما النسبة تتغير.
+          if (mounted && (p * 100).floor() != (_downloaded * 100).floor()) {
+            setState(() => _downloaded = p);
+          }
+        }));
+        if (apks.isNotEmpty) break;
+      }
+      if (apks.isEmpty) throw 'مفيش ملف APK في التشغيلة دي.';
+      final path = await _cachePath();
+      await File('$path.part').writeAsBytes(apks.first.content as List<int>, flush: true);
+      await File('$path.part').rename(path);
+      final saved = await Native.saveToDownloads(
+          path, '${widget.repo.name}-${widget.runId}.apk');
+      if (!mounted) return;
+      setState(() => _apkPath = path);
+      showInfo(context, saved.isEmpty ? 'الملف اتحمل وجاهز للتثبيت.' : 'اتحفظ في $saved');
+      if (install) await _installPath(path);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _ticker?.cancel();
     if (_watching) Native.stopWatch();
     super.dispose();
   }
@@ -332,6 +435,10 @@ class _RunScreenState extends State<RunScreen> {
       showInfo(context, 'التثبيت متاح في نسخة أندرويد.');
       return;
     }
+    await _installPath(path);
+  }
+
+  Future<void> _installPath(String path) async {
     final allowed = await Native.canInstallPackages();
     if (!allowed) {
       if (!mounted) return;
@@ -494,7 +601,8 @@ class _RunScreenState extends State<RunScreen> {
                                   style: Theme.of(context).textTheme.bodySmall),
                               if (run != null && !run.done) ...[
                                 const SizedBox(height: 12),
-                                const LinearProgressIndicator(),
+                                LinearProgressIndicator(value: _percent, minHeight: 10),
+                                Text('${(_percent * 100).floor()}% (تقريبي)'),
                                 const SizedBox(height: 10),
                                 Row(children: [
                                   const Expanded(
@@ -512,6 +620,36 @@ class _RunScreenState extends State<RunScreen> {
                           ),
                         ),
                       ),
+                      if (run != null && run.done && run.conclusion == 'success') ...[
+                        const SizedBox(height: 8),
+                        const LinearProgressIndicator(value: 1, minHeight: 10),
+                        const Text('100% البناء نجح'),
+                        const SizedBox(height: 8),
+                        if (_busy) ...[
+                          LinearProgressIndicator(value: _downloaded, minHeight: 10),
+                          Text(_downloaded < 1
+                              ? 'بيحمل ${(_downloaded * 100).floor()}%'
+                              : '100% بيجهز الملف...'),
+                          const SizedBox(height: 8),
+                        ],
+                        if (_apkPath == null) ...[
+                          FilledButton.icon(
+                            onPressed: _busy ? null : () => _download(install: true),
+                            icon: const Icon(Icons.install_mobile),
+                            label: const Text('تحميل وتثبيت'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _busy ? null : () => _download(install: false),
+                            icon: const Icon(Icons.download),
+                            label: const Text('تحميل فقط'),
+                          ),
+                        ] else
+                          FilledButton.icon(
+                            onPressed: () => _installPath(_apkPath!),
+                            icon: const Icon(Icons.install_mobile),
+                            label: const Text('تثبيت'),
+                          ),
+                      ],
                       const SizedBox(height: 8),
                       Row(children: [
                         Expanded(

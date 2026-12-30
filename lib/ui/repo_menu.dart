@@ -68,6 +68,9 @@ class RepoMenu extends StatelessWidget {
         if (typed == null) return;
         await api.editRepo(repo, {'private': !makePublic});
         say(makePublic ? 'المشروع بقى عام.' : 'المشروع بقى خاص.');
+      } else if (action == 'tag') {
+        await api.setAppTag(repo, !repo.fromApp);
+        say(repo.fromApp ? 'اتشال من مشاريع البرنامج.' : 'اتضاف لمشاريع البرنامج.');
       } else {
         final typed = await _ask(context, 'مسح المشروع',
             'المشروع هيتمسح من جيت هاب نهائيا.\n\nاكتب اسمه للتأكيد: ${repo.name}',
@@ -91,6 +94,9 @@ class RepoMenu extends StatelessWidget {
           const PopupMenuItem(value: 'rename', child: Text('إعادة تسمية')),
           PopupMenuItem(
               value: 'visibility', child: Text(repo.private ? 'تحويل لعام' : 'تحويل لخاص')),
+          PopupMenuItem(
+              value: 'tag',
+              child: Text(repo.fromApp ? 'شيل من مشاريع البرنامج' : 'ضيف لمشاريع البرنامج')),
           const PopupMenuItem(value: 'delete', child: Text('مسح المشروع')),
         ],
       );

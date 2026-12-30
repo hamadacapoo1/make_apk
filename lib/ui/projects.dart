@@ -7,10 +7,12 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../github.dart';
 import '../native.dart';
+import '../store.dart';
 import '../util.dart';
 import 'about.dart';
 import 'project.dart';
 import 'repo_menu.dart';
+import 'run.dart';
 
 /// ملف بناء جاهز بيتضاف للمشروع الجديد عشان زرار "ابدأ بناء" يشتغل على طول.
 const String kStarterWorkflow = '''name: Android Build
@@ -53,10 +55,40 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   String? _error;
   String _query = '';
   String _scope = 'all'; // all | private | public
+  String _sort = 'date'; // name | date
+  bool _ascending = false;
+  bool _grid = false;
+  bool _appOnly = false;
+
+  Future<void> _loadView() async {
+    final sort = await Store.readPref('sort');
+    final asc = await Store.readPref('asc');
+    final grid = await Store.readPref('grid');
+    final appOnly = await Store.readPref('appOnly');
+    if (!mounted) return;
+    setState(() {
+      _sort = sort ?? _sort;
+      _ascending = asc == '1';
+      _grid = grid == '1';
+      _appOnly = appOnly == '1';
+    });
+  }
+
+  void _setView({String? sort, bool? ascending, bool? grid}) {
+    setState(() {
+      _sort = sort ?? _sort;
+      _ascending = ascending ?? _ascending;
+      _grid = grid ?? _grid;
+    });
+    Store.writePref('sort', _sort);
+    Store.writePref('asc', _ascending ? '1' : '0');
+    Store.writePref('grid', _grid ? '1' : '0');
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadView();
     _load();
   }
 
@@ -84,7 +116,14 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   }
 
   List<Repo> get _filtered {
-    var list = _repos;
+    var list = List<Repo>.of(_repos)
+      ..sort((a, b) {
+        final c = _sort == 'name'
+            ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+            : a.updatedAt.compareTo(b.updatedAt);
+        return _ascending ? c : -c;
+      });
+    if (_appOnly) list = list.where((r) => r.fromApp).toList();
     if (_scope == 'private') list = list.where((r) => r.private).toList();
     if (_scope == 'public') list = list.where((r) => !r.private).toList();
     final q = _query.trim().toLowerCase();
@@ -212,6 +251,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       if (!mounted) return;
       Navigator.of(context)
           .push(MaterialPageRoute(builder: (_) => ProjectScreen(repo: repo)));
+      await openNewRun(context, repo, (_) => true);
     } catch (e) {
       if (mounted) {
         Navigator.of(context).pop();
@@ -396,9 +436,44 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                 const Spacer(),
                 Text('${_filtered.length}',
                     style: Theme.of(context).textTheme.labelMedium),
+                PopupMenuButton<String>(
+                  tooltip: 'فرز',
+                  icon: const Icon(Icons.sort),
+                  onSelected: (v) => v == 'name' || v == 'date'
+                      ? _setView(sort: v)
+                      : _setView(ascending: v == 'asc'),
+                  itemBuilder: (_) => [
+                    CheckedPopupMenuItem(
+                        value: 'name', checked: _sort == 'name', child: const Text('بالاسم')),
+                    CheckedPopupMenuItem(
+                        value: 'date', checked: _sort == 'date', child: const Text('بالتاريخ')),
+                    const PopupMenuDivider(),
+                    CheckedPopupMenuItem(
+                        value: 'asc', checked: _ascending, child: const Text('تصاعدي')),
+                    CheckedPopupMenuItem(
+                        value: 'desc', checked: !_ascending, child: const Text('تنازلي')),
+                  ],
+                ),
+                IconButton(
+                  tooltip: _grid ? 'عرض قائمة' : 'عرض شبكة',
+                  icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
+                  onPressed: () => _setView(grid: !_grid),
+                ),
               ],
             ),
           ),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('كل المشاريع')),
+              ButtonSegment(value: true, label: Text('من البرنامج')),
+            ],
+            selected: {_appOnly},
+            onSelectionChanged: (v) {
+              setState(() => _appOnly = v.first);
+              Store.writePref('appOnly', _appOnly ? '1' : '0');
+            },
+          ),
+          const SizedBox(height: 8),
           Expanded(child: _buildBody()),
         ],
       ),
@@ -419,6 +494,39 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       selectedColor: Theme.of(context).colorScheme.primary,
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _tile(Repo r) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => ProjectScreen(repo: r))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Column(
+            children: [
+              CircleAvatar(
+                backgroundColor: scheme.primaryContainer,
+                child: Text(r.name.isEmpty ? '#' : r.name.characters.first.toUpperCase()),
+              ),
+              const SizedBox(height: 4),
+              Expanded(
+                child: Text(r.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              ),
+              Icon(r.private ? Icons.lock_outline : Icons.public, size: 12, color: scheme.outline),
+              SizedBox(height: 40, child: RepoMenu(repo: r, onChanged: _load)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -452,7 +560,19 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     }
     final list = _filtered;
     if (list.isEmpty) {
-      return const EmptyState(icon: Icons.search_off, title: 'مفيش نتايج للبحث ده');
+      return const EmptyState(icon: Icons.search_off, title: 'مفيش مشاريع بالاختيار ده');
+    }
+    if (_grid) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: GridView.builder(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 96),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4, mainAxisExtent: 148, mainAxisSpacing: 4, crossAxisSpacing: 4),
+          itemCount: list.length,
+          itemBuilder: (context, i) => _tile(list[i]),
+        ),
+      );
     }
     return RefreshIndicator(
       onRefresh: _load,

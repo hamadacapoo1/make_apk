@@ -674,9 +674,11 @@ class _BuildsTabState extends State<_BuildsTab> {
 
   Future<void> _runWorkflow(Workflow w) async {
     try {
+      final before = await app.api!.runs(widget.repo);
+      final last = before.fold<int>(0, (m, r) => r.id > m ? r.id : m);
       await app.api!.dispatch(widget.repo, w.id);
       if (mounted) showInfo(context, 'طلب التشغيل اتبعت، استنى ثواني وهيظهر في القائمة.');
-      await Future<void>.delayed(const Duration(seconds: 4));
+      if (mounted) await openNewRun(context, widget.repo, (r) => r.id > last);
       await _load();
     } catch (e) {
       if (mounted) showError(context, e);

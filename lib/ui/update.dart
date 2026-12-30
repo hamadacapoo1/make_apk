@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../github.dart';
 import '../native.dart';
+import 'run.dart';
 
 /// بطاقة النسخة الحالية + زرار رفع تحديث ZIP.
 class UpdateCard extends StatefulWidget {
@@ -108,12 +109,13 @@ class _UpdateCardState extends State<UpdateCard> {
         ),
       );
       if (ok != true) return;
-      await app.api!.replaceProject(widget.repo, files, path.split('/').last, (s) {
+      final sha = await app.api!.replaceProject(widget.repo, files, path.split('/').last, (s) {
         if (mounted) setState(() => _status = s);
       });
       await _load();
       _say('التحديث اترفع. تابع البناء من تبويب البناء.');
       widget.onDone();
+      if (mounted) await openNewRun(context, widget.repo, (r) => r.raw['head_sha'] == sha);
     } catch (e) {
       _say('$e');
     } finally {

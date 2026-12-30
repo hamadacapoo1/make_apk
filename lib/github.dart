@@ -20,6 +20,9 @@ class GhUser {
   final String avatarUrl;
 }
 
+/// علامة على جيت هاب للمشاريع المعمولة من البرنامج.
+const kAppTopic = 'build-app';
+
 class Repo {
   Repo({
     required this.owner,
@@ -30,6 +33,7 @@ class Repo {
     required this.updatedAt,
     this.description = '',
     this.language = '',
+    this.topics = const [],
   });
 
   final String owner;
@@ -40,6 +44,8 @@ class Repo {
   final String updatedAt;
   final String description;
   final String language;
+  final List<String> topics;
+  bool get fromApp => topics.contains(kAppTopic);
 
   factory Repo.fromJson(Map<String, dynamic> j) {
     final owner = (j['owner'] as Map?)?['login'] as String? ?? '';
@@ -52,6 +58,7 @@ class Repo {
       updatedAt: j['updated_at'] as String? ?? '',
       description: j['description'] as String? ?? '',
       language: j['language'] as String? ?? '',
+      topics: (j['topics'] as List?)?.cast<String>() ?? const [],
     );
   }
 }
@@ -207,7 +214,11 @@ class GithubApi {
       'private': private,
       'auto_init': autoInit,
     }) as Map<String, dynamic>;
-    return Repo.fromJson(j);
+    final created = Repo.fromJson(j as Map<String, dynamic>);
+    try {
+      await setAppTag(created, true);
+    } catch (_) {}
+    return Repo.fromJson({...j, 'topics': [kAppTopic]});
   }
 
   /// True when the last [tree] call was cut short by GitHub's size limit.
@@ -252,7 +263,7 @@ class GithubApi {
   }
 
   /// يبدّل ملفات المشروع كلها في commit واحد (يعني بناء واحد بس).
-  Future<void> replaceProject(Repo repo, Map<String, Uint8List> files, String zipName,
+  Future<String> replaceProject(Repo repo, Map<String, Uint8List> files, String zipName,
       void Function(String) onStep) async {
     final base = '/repos/${repo.owner}/${repo.name}';
     final ref = await _json('GET', '$base/git/ref/heads/${repo.defaultBranch}');
@@ -302,10 +313,22 @@ class GithubApi {
     });
     await _json('PATCH', '$base/git/refs/heads/${repo.defaultBranch}',
         body: {'sha': commit['sha']});
+    try {
+      await setAppTag(repo, true);
+    } catch (_) {}
+    return commit['sha'] as String;
   }
 
   Future<void> editRepo(Repo repo, Map<String, dynamic> changes) async {
     await _json('PATCH', '/repos/${repo.owner}/${repo.name}', body: changes);
+  }
+
+  Future<void> setAppTag(Repo repo, bool on) async {
+    final path = '/repos/${repo.owner}/${repo.name}/topics';
+    final j = await _json('GET', path);
+    final names = {...(j['names'] as List).cast<String>()};
+    on ? names.add(kAppTopic) : names.remove(kAppTopic);
+    await _json('PUT', path, body: {'names': names.toList()});
   }
 
   Future<void> deleteRepo(Repo repo) async {
@@ -457,6 +480,41 @@ class GithubApi {
         ? artifact.archiveUrl
         : '$base/repos/${repo.owner}/${repo.name}/actions/artifacts/${artifact.id}/zip';
     return _downloadRedirect(url);
+  }
+
+  /// تنزيل مع نسبة التقدم الحقيقية.
+  Future<Uint8List> downloadArtifactWithProgress(
+      Repo repo, GhArtifact artifact, void Function(double) onProgress) async {
+    final url = artifact.archiveUrl.isNotEmpty
+        ? artifact.archiveUrl
+        : '$base/repos/${repo.owner}/${repo.name}/actions/artifacts/${artifact.id}/zip';
+    final client = http.Client();
+    try {
+      final first = http.Request('GET', Uri.parse(url))
+        ..followRedirects = false
+        ..headers.addAll({
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'BuildApp',
+        });
+      final redirect = await client.send(first).timeout(const Duration(seconds: 60));
+      final location = redirect.headers['location'];
+      if (location == null) throw GhException(redirect.statusCode, 'فشل التنزيل.');
+      // من غير توكن: الرابط ده على سيرفر تخزين تاني.
+      final res = await client
+          .send(http.Request('GET', Uri.parse(location)))
+          .timeout(const Duration(seconds: 60));
+      if (res.statusCode != 200) throw GhException(res.statusCode, 'فشل التنزيل.');
+      final total = res.contentLength ?? artifact.sizeInBytes;
+      final out = BytesBuilder(copy: false);
+      await for (final chunk in res.stream.timeout(const Duration(seconds: 60))) {
+        out.add(chunk);
+        if (total > 0) onProgress((out.length / total).clamp(0.0, 1.0));
+      }
+      return out.takeBytes();
+    } finally {
+      client.close();
+    }
   }
 
   /// Returns the plain text log of a run (GitHub serves a zip of one file per job).
