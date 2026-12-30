@@ -16,14 +16,34 @@ void main() {
 }
 
 ThemeData _theme(Color seed, Brightness brightness) {
-  final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+  final light = brightness == Brightness.light;
+  var scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity);
+  if (light) scheme = scheme.copyWith(primary: seed, onPrimary: Colors.white);
+  // برجاندي للأيقونات، ودرجة أفتح في الوضع الليلي عشان تبان.
+  final accent = light ? seed : const Color(0xFFFF8FA3);
+  final surfaceTint = light ? const Color(0xFFFFF1F3) : const Color(0xFF2A171B);
+  final round = RoundedRectangleBorder(borderRadius: BorderRadius.circular(22));
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Tajawal');
   return base.copyWith(
-    scaffoldBackgroundColor: brightness == Brightness.light
-        ? const Color(0xFFF6F7FB)
-        : scheme.surface,
+    scaffoldBackgroundColor: light ? const Color(0xFFFCF8F8) : scheme.surface,
+    iconTheme: IconThemeData(color: accent),
+    popupMenuTheme: PopupMenuThemeData(color: surfaceTint, shape: round),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: surfaceTint),
+    dialogTheme: DialogThemeData(backgroundColor: surfaceTint, shape: round),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: seed,
+      foregroundColor: Colors.white,
+      shape: round,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: accent, borderRadius: BorderRadius.circular(8)),
     appBarTheme: AppBarTheme(
       centerTitle: true,
+      iconTheme: IconThemeData(color: accent),
+      actionsIconTheme: IconThemeData(color: accent),
       elevation: 0,
       scrolledUnderElevation: 0.5,
       backgroundColor: brightness == Brightness.light ? Colors.white : scheme.surface,
@@ -37,10 +57,10 @@ ThemeData _theme(Color seed, Brightness brightness) {
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      color: brightness == Brightness.light ? Colors.white : scheme.surfaceContainerHigh,
+      color: surfaceTint,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: accent.withValues(alpha: 0.18)),
       ),
       margin: EdgeInsets.zero,
     ),
@@ -82,8 +102,10 @@ ThemeData _theme(Color seed, Brightness brightness) {
         textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
       ),
     ),
-    listTileTheme: const ListTileThemeData(
-      titleTextStyle: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w600, fontSize: 15),
+    listTileTheme: ListTileThemeData(
+      iconColor: accent,
+      titleTextStyle: TextStyle(
+        color: scheme.onSurface,fontFamily: 'Tajawal', fontWeight: FontWeight.w600, fontSize: 15),
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant.withValues(alpha: 0.5)),
     tabBarTheme: TabBarThemeData(
@@ -110,7 +132,7 @@ class BuildApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF2F5BEA);
+    const seed = Color(0xFF800020);
     return MaterialApp(
       title: 'Build App',
       debugShowCheckedModeBanner: false,

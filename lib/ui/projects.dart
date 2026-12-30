@@ -521,7 +521,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
               ),
-              Icon(r.private ? Icons.lock_outline : Icons.public, size: 12, color: scheme.outline),
+              Icon(r.private ? Icons.lock_outline : Icons.public, size: 12, color: scheme.primary),
               SizedBox(height: 40, child: RepoMenu(repo: r, onChanged: _load)),
             ],
           ),
@@ -627,7 +627,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                               ),
                               const SizedBox(width: 6),
                               Icon(r.private ? Icons.lock_outline : Icons.public,
-                                  size: 13, color: scheme.outline),
+                                  size: 13, color: scheme.primary),
                             ],
                           ),
                           if (r.description.isNotEmpty) ...[

@@ -575,7 +575,7 @@ class _FilesTabState extends State<_FilesTab> {
             dense: true,
             leading: Icon(
               isDir ? Icons.folder_rounded : _fileIcon(e.name),
-              color: isDir ? const Color(0xFFF9A825) : Theme.of(context).colorScheme.primary,
+              color: Theme.of(context).iconTheme.color,
             ),
             title: Text(
               isDir ? e.name.replaceAll('/', '') : e.name,

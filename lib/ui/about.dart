@@ -46,7 +46,7 @@ class AboutScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Center(
-            child: Text('الإصدار 1.7.0',
+            child: Text('الإصدار 1.9.0',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.outline)),
           ),
