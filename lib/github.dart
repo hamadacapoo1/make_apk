@@ -517,6 +517,9 @@ class GithubApi {
     }
   }
 
+  Future<Uint8List> downloadSource(Repo repo) => _downloadRedirect(
+      '$base/repos/${repo.owner}/${repo.name}/zipball/${repo.defaultBranch}');
+
   /// Returns the plain text log of a run (GitHub serves a zip of one file per job).
   Future<String> runLog(Repo repo, int runId) async {
     final bytes = await _downloadRedirect(

@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_state.dart';
 import 'github.dart';
+import 'monitor.dart';
 import 'ui/about.dart';
 import 'ui/project.dart';
 import 'ui/projects.dart';
@@ -11,6 +12,7 @@ import 'ui/signin.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  app.addListener(monitor.sync);
   app.init();
   runApp(const BuildApp());
 }

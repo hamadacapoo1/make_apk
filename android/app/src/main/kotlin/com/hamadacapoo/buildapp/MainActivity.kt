@@ -19,6 +19,27 @@ class MainActivity : FlutterActivity() {
     private var pendingPickResult: MethodChannel.Result? = null
     private val pickZipRequest = 4321
 
+    // المحرك بيفضل شغال حتى لو الشاشة اتقفلت، عشان المتابعة تستمر.
+    override fun provideFlutterEngine(context: android.content.Context): FlutterEngine {
+        val cache = io.flutter.embedding.engine.FlutterEngineCache.getInstance()
+        return cache.get("main") ?: FlutterEngine(context.applicationContext).also { cache.put("main", it) }
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    private fun askBattery() {
+        val power = getSystemService(android.os.PowerManager::class.java)
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                .setData(Uri.parse("package:$packageName")))
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 77) askBattery()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -67,6 +88,22 @@ class MainActivity : FlutterActivity() {
                         }
                         "stopWatch" -> {
                             BuildWatchService.stop(this)
+                            result.success(true)
+                        }
+                        "prepareBackground" -> {
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+                                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 77)
+                            } else {
+                                askBattery()
+                            }
+                            result.success(true)
+                        }
+                        "alert" -> {
+                            BuildWatchService.alert(
+                                this,
+                                call.argument<String>("title") ?: "Build App",
+                                call.argument<String>("body") ?: "")
                             result.success(true)
                         }
                         "pickZip" -> {

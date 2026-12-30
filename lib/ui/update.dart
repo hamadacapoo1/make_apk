@@ -82,7 +82,7 @@ class _UpdateCardState extends State<UpdateCard> {
     setState(() => _status = 'بجهّز الملفات...');
     try {
       if (await File(path).length() > 100 * 1024 * 1024) throw 'الملف أكبر من 100 ميجا.';
-      final files = _readZip(await File(path).readAsBytes());
+      final files = readProjectZip(await File(path).readAsBytes());
       var next = 'غير معروف';
       for (final p in _versionFiles) {
         final data = files[p];
@@ -110,6 +110,7 @@ class _UpdateCardState extends State<UpdateCard> {
       );
       if (ok != true) return;
       final sha = await app.api!.replaceProject(widget.repo, files, path.split('/').last, (s) {
+        Native.updateWatch('Build App', '${widget.repo.name}: $s');
         if (mounted) setState(() => _status = s);
       });
       await _load();
@@ -164,7 +165,7 @@ bool _notNewer(String next, String current) {
   return a.length <= b.length;
 }
 
-Map<String, Uint8List> _readZip(Uint8List bytes) {
+Map<String, Uint8List> readProjectZip(Uint8List bytes) {
   var files = <String, Uint8List>{
     for (final f in ZipDecoder().decodeBytes(bytes).files)
       if (f.isFile && !f.name.startsWith('__MACOSX'))

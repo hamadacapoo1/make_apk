@@ -24,6 +24,10 @@ class Store {
     } catch (_) {}
   }
 
+  static Future<String?> readSecret(String key) => _secure.read(key: key);
+  static Future<void> writeSecret(String key, String value) =>
+      _secure.write(key: key, value: value);
+
   static Future<String?> readPref(String key) async {
     final p = await SharedPreferences.getInstance();
     return p.getString(key);

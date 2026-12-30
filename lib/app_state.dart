@@ -64,6 +64,7 @@ class AppState extends ChangeNotifier {
     login = user.login;
     avatar = user.avatarUrl;
     await Store.writeToken(token.trim());
+    await Store.writePref('quick', '1');
     await Store.writePref('login', user.login);
     await Store.writePref('avatar', user.avatarUrl);
     notifyListeners();

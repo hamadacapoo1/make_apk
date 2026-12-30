@@ -11,6 +11,8 @@ import '../store.dart';
 import '../util.dart';
 import 'about.dart';
 import 'project.dart';
+import 'gemini.dart';
+import 'quick_upload.dart';
 import 'repo_menu.dart';
 import 'run.dart';
 
@@ -89,6 +91,14 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   void initState() {
     super.initState();
     _loadView();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await Store.readPref('quick') != '1' || !mounted) return;
+      await Store.writePref('quick', '0');
+      if (!mounted) return;
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const QuickUploadScreen()));
+      if (mounted) _load();
+    });
     _load();
   }
 
@@ -385,7 +395,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مشاريعي', style: TextStyle(fontWeight: FontWeight.w700)),
+        centerTitle: false,
+        title: const Text('Build App', style: TextStyle(fontWeight: FontWeight.w800)),
         leading: IconButton(
           icon: CircleAvatar(
             radius: 14,
@@ -399,6 +410,16 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           onPressed: _openAccountMenu,
         ),
         actions: [
+          IconButton(
+            tooltip: 'مساعد Gemini',
+            icon: const Icon(Icons.auto_awesome),
+            onPressed: () async {
+              await Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const GeminiScreen()));
+              if (mounted) _load();
+            },
+          ),
+
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _load,

@@ -10,12 +10,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../github.dart';
+import '../monitor.dart';
 import '../native.dart';
 import '../util.dart';
 
 /// يستنى التشغيلة الجديدة تظهر ويفتحها.
 Future<void> openNewRun(BuildContext context, Repo repo, bool Function(GhRun) match) async {
   if (AppState.demoMode) return;
+  monitor.watch(repo);
   showInfo(context, 'بفتح التشغيلة...');
   for (var i = 0; i < 20; i++) {
     await Future<void>.delayed(const Duration(seconds: 3));
@@ -48,7 +50,6 @@ class _RunScreenState extends State<RunScreen> {
   bool _loading = true;
   String? _error;
   Timer? _timer;
-  bool _watching = false;
   Timer? _ticker;
   double _percent = 0;
   int _expected = 360; // ثواني، بتتظبط من آخر بناء ناجح
@@ -59,7 +60,7 @@ class _RunScreenState extends State<RunScreen> {
   @override
   void initState() {
     super.initState();
-    _load(initial: true);
+    _load();
     _estimate();
     _findDownloaded();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
@@ -117,6 +118,7 @@ class _RunScreenState extends State<RunScreen> {
           // نحدّث الشاشة بس لما النسبة تتغير.
           if (mounted && (p * 100).floor() != (_downloaded * 100).floor()) {
             setState(() => _downloaded = p);
+            Native.updateWatch('Build App', 'بيحمل ${widget.repo.name}: ${(p * 100).floor()}%');
           }
         }));
         if (apks.isNotEmpty) break;
@@ -142,11 +144,10 @@ class _RunScreenState extends State<RunScreen> {
   void dispose() {
     _timer?.cancel();
     _ticker?.cancel();
-    if (_watching) Native.stopWatch();
     super.dispose();
   }
 
-  Future<void> _load({bool initial = false}) async {
+  Future<void> _load() async {
     try {
       final api = app.api!;
       final run = await api.run(widget.repo, widget.runId);
@@ -158,21 +159,7 @@ class _RunScreenState extends State<RunScreen> {
         _error = null;
       });
       _timer?.cancel();
-      if (!run.done) {
-        _watching = true;
-        final label = '${run.name} #${run.runNumber}';
-        if (initial) {
-          Native.startWatch('Build App', 'بتتابع البناء: $label');
-        } else {
-          Native.updateWatch('Build App', 'بتتابع البناء: $label');
-        }
-        _timer = Timer(const Duration(seconds: 5), _load);
-      } else if (_watching) {
-        _watching = false;
-        Native.updateWatch(
-            'Build App', 'البناء خلص: ${statusLabel(run.status, run.conclusion)}');
-        Native.stopWatch();
-      }
+      if (!run.done) _timer = Timer(const Duration(seconds: 5), _load);
     } catch (e) {
       if (mounted) {
         setState(() => _error = e.toString().replaceFirst('GhException: ', ''));

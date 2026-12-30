@@ -66,6 +66,20 @@ class Native {
     } catch (_) {}
   }
 
+  static Future<void> prepareBackground() async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod('prepareBackground');
+    } catch (_) {}
+  }
+
+  static Future<void> alert(String title, String body) async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod('alert', {'title': title, 'body': body});
+    } catch (_) {}
+  }
+
   static Future<void> stopWatch() async {
     if (!supported) return;
     try {
